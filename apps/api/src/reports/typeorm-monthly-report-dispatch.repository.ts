@@ -19,20 +19,16 @@ export class TypeOrmMonthlyReportDispatchRepository extends MonthlyReportDispatc
   }
 
   async claim(month: string, claimedAt: Date): Promise<boolean> {
-    const result = await this.dispatches
-      .createQueryBuilder()
-      .insert()
-      .values({
-        month,
-        status: 'pending',
-        claimedAt,
-        sentAt: null,
-        slackFileId: null,
-        slackChannelId: null,
-      })
-      .orIgnore()
-      .execute();
-    return result.identifiers.length > 0;
+    // TypeORM의 InsertResult.identifiers는 전달한 값으로 채워져 충돌 여부를 알 수 없다.
+    // RETURNING으로 실제로 삽입된 행만 돌려받아 점유 성공을 판정한다.
+    const inserted: unknown = await this.dispatches.query(
+      `INSERT INTO monthly_report_dispatches (month, status, claimed_at)
+       VALUES ($1, 'pending', $2)
+       ON CONFLICT (month) DO NOTHING
+       RETURNING month`,
+      [month, claimedAt],
+    );
+    return Array.isArray(inserted) && inserted.length === 1;
   }
 
   async release(month: string): Promise<void> {

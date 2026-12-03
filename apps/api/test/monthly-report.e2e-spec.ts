@@ -2,6 +2,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { MonthlyReportDispatchRepository } from '../src/reports/monthly-report-dispatch.repository';
 import {
   MonthlyReportDispatcher,
   SLACK_UPLOADER_FACTORY,
@@ -142,6 +143,20 @@ describe('monthly report dispatch (PostgreSQL)', () => {
     expect(slack.uploads[0].initialComment).toBe(
       '📎 2026년 11월 연장 근무 이력입니다. 총 0명, 합계 0시간 0분. 등록된 연장 근무가 없습니다.',
     );
+  });
+
+  it('lets only the first claim of a month succeed', async () => {
+    const repository = app.get(MonthlyReportDispatchRepository);
+    const at = new Date('2026-12-03T00:00:00.000Z');
+
+    expect(await repository.claim('2026-11', at)).toBe(true);
+    expect(await repository.claim('2026-11', at)).toBe(false);
+    expect(
+      await dataSource.query(
+        'SELECT status FROM monthly_report_dispatches WHERE month = $1',
+        ['2026-11'],
+      ),
+    ).toEqual([{ status: 'pending' }]);
   });
 
   it('records a missed month once after the catch-up window', async () => {

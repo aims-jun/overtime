@@ -12,6 +12,7 @@ import {
   retryTomorrowMessage,
   sentMessage,
   stalePendingMessage,
+  uploadUncertainMessage,
 } from './monthly-report-messages';
 import type { ReportsService } from './reports.service';
 import { SlackApiError, SlackFileUploader } from './slack-file-uploader';
@@ -308,6 +309,10 @@ describe('MonthlyReportDispatcher', () => {
     await expect(dispatcher.run(base)).rejects.toBeInstanceOf(SlackApiError);
     expect(repo.rows.get('2026-11')?.status).toBe('pending');
     expect(uploader.postMessage).toHaveBeenCalledWith(
+      'C1',
+      uploadUncertainMessage('2026-11'),
+    );
+    expect(uploader.postMessage).not.toHaveBeenCalledWith(
       'C1',
       retryTomorrowMessage('2026-11'),
     );

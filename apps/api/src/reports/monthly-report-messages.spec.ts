@@ -3,6 +3,7 @@ import {
   retryTomorrowMessage,
   sentMessage,
   stalePendingMessage,
+  uploadUncertainMessage,
 } from './monthly-report-messages';
 
 describe('monthly report messages', () => {
@@ -27,6 +28,12 @@ describe('monthly report messages', () => {
   it('formats the missed warning', () => {
     expect(missedMessage('2026-11')).toBe(
       '⚠️ 2026년 11월 야근 리포트가 자동 전송되지 않았습니다. 수동 실행(--force)이 필요합니다.',
+    );
+  });
+
+  it('formats the uncertain upload warning', () => {
+    expect(uploadUncertainMessage('2026-11')).toBe(
+      '⚠️ 2026년 11월 야근 리포트 업로드 마지막 단계가 실패해 전송 여부를 확인할 수 없습니다. 자동 재시도는 하지 않습니다. 채널에 파일이 없으면 --force로 수동 실행해 주세요.',
     );
   });
 

@@ -8,6 +8,7 @@ import {
   retryTomorrowMessage,
   sentMessage,
   stalePendingMessage,
+  uploadUncertainMessage,
 } from './monthly-report-messages';
 import { ReportsService } from './reports.service';
 import { SlackApiError, SlackFileUploader } from './slack-file-uploader';
@@ -116,12 +117,16 @@ export class MonthlyReportDispatcher {
     try {
       fileId = (await this.generateAndUpload(slack, month)).fileId;
     } catch (error) {
+      // 마지막 단계(completeUploadExternal) 실패는 파일이 채널에 올라갔을 수도 있어
+      // 점유를 유지하고 재시도하지 않는다. 그 전 단계 실패는 흔적이 없으니 내일 재시도.
       const keepClaim =
         error instanceof SlackApiError && error.stage === 'complete';
-      if (!keepClaim) {
+      if (keepClaim) {
+        await this.warn(slack, uploadUncertainMessage(month));
+      } else {
         await this.dispatches.release(month);
+        await this.warn(slack, retryTomorrowMessage(month));
       }
-      await this.warn(slack, retryTomorrowMessage(month));
       throw error;
     }
 

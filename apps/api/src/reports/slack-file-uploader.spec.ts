@@ -6,6 +6,7 @@ type RecordedCall = {
   method: string;
   headers: Record<string, string>;
   body: string;
+  signal: AbortSignal | null | undefined;
 };
 
 type Scripted = Array<{ status?: number; body?: unknown; throws?: Error }>;
@@ -33,6 +34,7 @@ function createFetch(script: Scripted): {
       method: init?.method ?? 'GET',
       headers,
       body,
+      signal: init?.signal,
     });
     const step = script[calls.length - 1];
     if (!step) {
@@ -103,6 +105,22 @@ describe('SlackFileUploader.upload', () => {
       channel_id: 'C1',
       initial_comment: 'hi',
     });
+  });
+
+  it('bounds every call with an abort timeout', async () => {
+    const { calls, fetchImpl } = createFetch([
+      { body: prepared },
+      { body: 'OK' },
+      { body: { ok: true } },
+    ]);
+    const uploader = new SlackFileUploader('xoxb-t', fetchImpl);
+
+    await uploader.upload(request);
+
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(call.signal).toBeInstanceOf(AbortSignal);
+    }
   });
 
   it('fails at stage prepare on ok:false', async () => {

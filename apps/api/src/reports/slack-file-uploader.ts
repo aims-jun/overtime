@@ -1,4 +1,6 @@
 const SLACK_API = 'https://slack.com/api';
+/** Slack이나 네트워크가 멈춰도 일회성 작업이 영원히 매달리지 않게 한다. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export type SlackUploadStage = 'prepare' | 'transfer' | 'complete' | 'message';
 
@@ -114,7 +116,10 @@ export class SlackFileUploader {
     init: RequestInit,
   ): Promise<Response> {
     try {
-      return await this.fetchImpl(url, init);
+      return await this.fetchImpl(url, {
+        ...init,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
     } catch (error) {
       throw new SlackApiError(
         stage,
