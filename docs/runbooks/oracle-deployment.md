@@ -274,3 +274,69 @@ test "$(sudo systemctl show overtime-backup.service -p ExecMainStatus --value)" 
 - 주간 temporary restore journal과 정리 성공
 - `/data/postgres` 용량·소유권, memory, container restart, host 5432 비노출
 - API health, 로그인, 관리자 집계/Excel(.xlsx) 다운로드
+- 월간 리포트 timer 성공(`journalctl -u overtime-monthly-report.service`), Slack 채널에 전월 파일 1개
+
+## 10. 월간 야근 리포트 Slack 자동 전송
+
+운영 서버가 매월 전월 연장 근무 Excel을 만들어 Slack 채널에 올린다. 설계는 `docs/superpowers/specs/2026-12-03-monthly-slack-report-design.md`에 있다.
+
+### 10.1 날짜 규칙
+
+- 기준일은 **매월 3일 09:00(Asia/Seoul)**. 3일이 토·일 또는 양력 고정 공휴일(1/1, 3/1, 5/5, 6/6, 8/15, 10/3, 10/9, 12/25)이면 평일이 될 때까지 하루씩 **앞당긴다**. 1일보다 앞으로는 가지 않는다(1일이 주말·공휴일이어도 1일에 보낸다). 음력·대체공휴일은 보정하지 않는다.
+- systemd timer는 **매일** 09:00에 돌고, 컨테이너 안의 CLI가 보낼 날인지 판단한다. 기준일에 서버가 꺼져 있었거나 Slack이 실패했으면 **7일까지** 다음 날 09:00에 자동 재시도한다.
+- 한 달에 한 번만 보낸다. `monthly_report_dispatches` 테이블에 월별 상태(`pending`/`sent`/`missed`)를 기록해 중복 업로드를 막는다.
+- 전송에 실패한 날에는 채널에 "내일 다시 시도" 경고를, 7일까지도 보내지 못했으면 8일에 "수동 실행 필요" 경고를 한 번 보낸다.
+
+### 10.2 Slack 앱 준비
+
+1. <https://api.slack.com/apps>에서 앱을 만들고 **OAuth & Permissions → Bot Token Scopes**에 `files:write`, `chat:write`를 추가한다.
+2. 워크스페이스에 설치하고 `xoxb-`로 시작하는 Bot User OAuth Token을 확보한다.
+3. 리포트를 받을 채널을 만들고 `/invite @<앱 이름>`으로 봇을 초대한다.
+4. 채널 ID를 확인한다(채널 이름 클릭 → 하단 "채널 ID", `C`로 시작). 채널 이름(`#…`)은 받지 않는다.
+
+### 10.3 환경변수와 배포
+
+`/opt/overtime/.env.production`에 두 줄을 추가한다. 두 값은 `monthly-report` 컨테이너에만 전달되고 `api` 컨테이너에는 들어가지 않는다(`deploy/oracle/compose-config.test.sh`가 검사한다).
+
+```
+SLACK_BOT_TOKEN=xoxb-...
+SLACK_REPORT_CHANNEL_ID=C0123456789
+```
+
+이미지를 배포하고 4절의 schema migration(`CreateMonthlyReportDispatches1764720000000` 포함)을 실행한다. 추가 grant는 필요 없다(`init-roles.sh`의 default privileges로 runtime role이 새 테이블을 읽고 쓴다).
+
+### 10.4 수동 1회 실행으로 검증
+
+timer를 켜기 전에 지난달 리포트를 강제로 한 번 보내 채널에 파일이 올라오는지 확인한다. 이 실행은 해당 월을 `sent`로 기록하므로 같은 달 자동 전송은 다시 일어나지 않는다.
+
+```bash
+cd /opt/overtime
+docker compose --env-file .env.production -f compose.production.yaml --profile tools run --rm --no-deps \
+  monthly-report node dist/reports/monthly-report-cli.js --force --month=$(date -d 'last month' +%Y-%m)
+```
+
+출력은 한 줄 JSON이다(`{"month":"2026-11","action":"sent","slackFileId":"F…"}`). 종료 코드 2는 인자·Slack 설정 오류, 1은 실행 오류다. 날짜 규칙만 확인하려면 `--today=YYYY-MM-DD`로 실제 전송 없이 `skipped`/`dispatch` 판정을 볼 수 있다(단, `dispatch` 판정이면 실제로 전송된다).
+
+### 10.5 timer 설치
+
+```bash
+sudo install -m 0644 deploy/oracle/overtime-monthly-report.service deploy/oracle/overtime-monthly-report.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+systemd-analyze verify deploy/oracle/overtime-monthly-report.service deploy/oracle/overtime-monthly-report.timer
+sudo systemctl enable --now overtime-monthly-report.timer
+systemctl list-timers overtime-monthly-report.timer
+```
+
+### 10.6 확인과 장애 대응
+
+```bash
+sudo journalctl -u overtime-monthly-report.service --since '7 days ago' --no-pager
+```
+
+| 증상 | 조치 |
+|------|------|
+| 채널에 "수동 실행(--force)이 필요합니다" 경고 | journal에서 원인(토큰 만료, `not_in_channel`, DB 오류) 확인 후 10.4의 `--force` 명령으로 보낸다. |
+| 채널에 "전송 상태를 확인할 수 없습니다" 경고 | 업로드 마지막 단계 직후 기록이 실패한 경우다. 채널에 파일이 **없으면** `--force`로 보낸다. 있으면 아무것도 하지 않는다. |
+| `SLACK_BOT_TOKEN과 SLACK_REPORT_CHANNEL_ID가 모두 설정되어야 합니다` | `.env.production`에 두 변수를 넣고 권한이 0600인지 확인한다. |
+| `not_in_channel` | 채널에서 `/invite @<앱 이름>`을 다시 실행한다. |
+| 실행일 규칙을 바꾸고 싶다 | `apps/api/src/reports/monthly-dispatch-schedule.ts`의 `DEFAULT_DISPATCH_RULE`과 `FIXED_PUBLIC_HOLIDAYS`를 수정하고 단위 테스트를 갱신한다. |
