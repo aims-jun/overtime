@@ -37,6 +37,7 @@ grep -Fx 'WorkingDirectory=/opt/overtime' "$report_service"
 grep -Fx "ExecStartPre=/bin/sh -c 'test \"\$(stat -c %%a /opt/overtime/.env.production)\" = 600'" "$report_service"
 grep -Fx 'ExecStart=/usr/bin/docker compose --env-file .env.production -f compose.production.yaml --profile tools run --rm --no-deps monthly-report' "$report_service"
 grep -Fx 'UMask=0077' "$report_service"
+grep -Fx 'TimeoutStartSec=10min' "$report_service"
 if grep -F 'EnvironmentFile=' "$report_service"; then
   echo 'monthly report service must not load secrets into the unit environment' >&2
   exit 1

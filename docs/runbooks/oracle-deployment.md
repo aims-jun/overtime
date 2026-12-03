@@ -312,10 +312,12 @@ timer를 켜기 전에 지난달 리포트를 강제로 한 번 보내 채널에
 ```bash
 cd /opt/overtime
 docker compose --env-file .env.production -f compose.production.yaml --profile tools run --rm --no-deps \
-  monthly-report node dist/reports/monthly-report-cli.js --force --month=$(date -d 'last month' +%Y-%m)
+  monthly-report node dist/reports/monthly-report-cli.js --force --month=$(date -d "$(date +%Y-%m-01) -1 month" +%Y-%m)
 ```
 
-출력은 한 줄 JSON이다(`{"month":"2026-11","action":"sent","slackFileId":"F…"}`). 종료 코드 2는 인자·Slack 설정 오류, 1은 실행 오류다. 날짜 규칙만 확인하려면 `--today=YYYY-MM-DD`로 실제 전송 없이 `skipped`/`dispatch` 판정을 볼 수 있다(단, `dispatch` 판정이면 실제로 전송된다).
+`date -d 'last month'`는 29~31일에 현재 달을 돌려줄 수 있으므로 쓰지 않는다. 출력은 한 줄 JSON이다(`{"month":"2026-11","action":"sent","slackFileId":"F…"}`). 종료 코드 2는 인자·Slack 설정 오류, 1은 실행 오류다.
+
+`--today=YYYY-MM-DD`는 테스트용이지만 **상태를 바꿀 수 있다**: 판정이 `dispatch`면 실제로 전송·기록하고, 7일을 넘긴 날짜면 그 전월을 `missed`로 기록하고 채널에 경고를 보낸다. 운영 DB에서는 기준일 이전 날짜(예: `--today=2026-12-02` → `before-target-day`)로만 확인하고, 그 외 검증은 `--force`로 한다.
 
 ### 10.5 timer 설치
 
