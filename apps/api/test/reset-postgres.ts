@@ -12,7 +12,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await dataSource.query(
-    'TRUNCATE TABLE sessions, overtime_records, users CASCADE;',
+    'TRUNCATE TABLE sessions, overtime_records, users, monthly_report_dispatches CASCADE;',
   );
 });
 

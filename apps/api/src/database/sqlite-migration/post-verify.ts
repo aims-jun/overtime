@@ -11,6 +11,7 @@ import type { MigrationSnapshot } from './verify';
 const EXPECTED_MIGRATIONS = [
   'InitialSchema1752360000000',
   'AddOvertimeOverlapConstraint1753500000000',
+  'CreateMonthlyReportDispatches1764720000000',
 ] as const;
 
 export type PostMigrationVerificationReport = {

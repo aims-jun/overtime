@@ -11,7 +11,7 @@ import { verifySqliteToPostgresAfterCommit } from './post-verify';
 
 const DATABASE_URL =
   process.env.DATABASE_MIGRATION_URL ??
-  'postgresql://overtime_test:overtime_test@127.0.0.1:55432/overtime_test';
+  `postgresql://overtime_test:overtime_test@127.0.0.1:${process.env.POSTGRES_TEST_PORT ?? '55432'}/overtime_test`;
 
 const USERS = [
   {
@@ -153,13 +153,14 @@ describe('migrateSqliteToPostgres', () => {
     );
     await target.query('DROP FUNCTION IF EXISTS migration_test_mutation()');
     await target.query(
-      'TRUNCATE TABLE sessions, overtime_records, users CASCADE',
+      'TRUNCATE TABLE sessions, overtime_records, users, monthly_report_dispatches CASCADE',
     );
     await target.query(
       `DELETE FROM migrations
        WHERE name NOT IN (
          'InitialSchema1752360000000',
-         'AddOvertimeOverlapConstraint1753500000000'
+         'AddOvertimeOverlapConstraint1753500000000',
+         'CreateMonthlyReportDispatches1764720000000'
        )`,
     );
   });
@@ -211,6 +212,7 @@ describe('migrateSqliteToPostgres', () => {
     expect(report.migrations).toEqual([
       'InitialSchema1752360000000',
       'AddOvertimeOverlapConstraint1753500000000',
+      'CreateMonthlyReportDispatches1764720000000',
     ]);
   });
 

@@ -25,6 +25,7 @@ const REPORT: PostMigrationVerificationReport = {
   migrations: [
     'InitialSchema1752360000000',
     'AddOvertimeOverlapConstraint1753500000000',
+    'CreateMonthlyReportDispatches1764720000000',
   ],
 };
 
@@ -40,6 +41,7 @@ describe('post-migration verification CLI safety', () => {
         migrations: [
           'InitialSchema1752360000000',
           'AddOvertimeOverlapConstraint1753500000000',
+          'CreateMonthlyReportDispatches1764720000000',
         ],
         verification: 'passed',
       }),
