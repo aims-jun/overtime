@@ -12,7 +12,18 @@ export type Env = {
   SESSION_TTL_DAYS: number;
   SESSION_HASH_SECRET: string;
   REPORT_DEPARTMENT: string;
+  SLACK_BOT_TOKEN?: string;
+  SLACK_REPORT_CHANNEL_ID?: string;
 };
+
+/** compose 보간으로 들어오는 빈 문자열은 "설정 없음"으로 취급한다. */
+function optionalString(pattern: RegExp, message: string) {
+  return z
+    .string()
+    .trim()
+    .transform((value) => (value === '' ? undefined : value))
+    .pipe(z.string().regex(pattern, message).optional());
+}
 
 const envSchema = z
   .object({
@@ -59,6 +70,14 @@ const envSchema = z
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     SESSION_HASH_SECRET: z.string().min(32),
     REPORT_DEPARTMENT: z.string().trim().min(1).default('IT개발팀'),
+    SLACK_BOT_TOKEN: optionalString(
+      /^xoxb-/,
+      'Slack 봇 토큰(xoxb-)이어야 합니다.',
+    ).optional(),
+    SLACK_REPORT_CHANNEL_ID: optionalString(
+      /^[CG][A-Z0-9]+$/,
+      'Slack 채널 ID(C…)여야 합니다. 채널 이름은 받지 않습니다.',
+    ).optional(),
   })
   .superRefine((env, context) => {
     if (
