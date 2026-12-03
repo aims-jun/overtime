@@ -1,5 +1,18 @@
 name: overtime-tracker
 
+# api와 monthly-report가 공유하는 애플리케이션 환경. Slack 변수는 monthly-report에만 덧붙인다.
+x-api-environment: &api-environment
+  NODE_ENV: production
+  PORT: 3000
+  APP_ORIGINS: ${APP_ORIGINS}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  GOOGLE_HOSTED_DOMAIN: ${GOOGLE_HOSTED_DOMAIN}
+  ADMIN_EMAILS: ${ADMIN_EMAILS}
+  SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-overtime_session}
+  SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
+  SESSION_HASH_SECRET: ${SESSION_HASH_SECRET}
+  DATABASE_URL: ${DATABASE_URL}
+
 services:
   postgres:
     image: postgres:17.10-bookworm
@@ -44,17 +57,7 @@ services:
     build:
       context: .
       dockerfile: docker/api.Dockerfile
-    environment:
-      NODE_ENV: production
-      PORT: 3000
-      APP_ORIGINS: ${APP_ORIGINS}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_HOSTED_DOMAIN: ${GOOGLE_HOSTED_DOMAIN}
-      ADMIN_EMAILS: ${ADMIN_EMAILS}
-      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-overtime_session}
-      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
-      SESSION_HASH_SECRET: ${SESSION_HASH_SECRET}
-      DATABASE_URL: ${DATABASE_URL}
+    environment: *api-environment
     user: "10001:10001"
     depends_on:
       postgres:
@@ -66,6 +69,23 @@ services:
       retries: 5
       start_period: 10s
     restart: unless-stopped
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+  # 월간 야근 리포트 Slack 전송. systemd 타이머가 `--profile tools run --rm`으로 하루 한 번 실행한다.
+  monthly-report:
+    image: ${API_IMAGE:-overtime-api}
+    profiles: ["tools"]
+    command: ["node", "dist/reports/monthly-report-cli.js"]
+    environment:
+      <<: *api-environment
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_REPORT_CHANNEL_ID: ${SLACK_REPORT_CHANNEL_ID:-}
+    user: "10001:10001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
     logging:
       options: { max-size: "10m", max-file: "3" }
 

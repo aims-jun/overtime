@@ -4,10 +4,11 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 tmp="$(mktemp)"
 tmp_json="$(mktemp)"
+tmp_tools_json="$(mktemp)"
 local_tmp="$(mktemp)"
 local_json="$(mktemp)"
 local_err="$(mktemp)"
-trap 'rm -f "$tmp" "$tmp_json" "$local_tmp" "$local_json" "$local_err"' EXIT
+trap 'rm -f "$tmp" "$tmp_json" "$tmp_tools_json" "$local_tmp" "$local_json" "$local_err"' EXIT
 
 docker compose \
   --env-file "$root/.env.example" \
@@ -53,6 +54,11 @@ docker compose \
   --env-file "$root/deploy/oracle/production.env.example" \
   -f "$root/compose.production.yaml" \
   config --format json > "$tmp_json"
+docker compose \
+  --env-file "$root/deploy/oracle/production.env.example" \
+  -f "$root/compose.production.yaml" \
+  --profile tools \
+  config --format json > "$tmp_tools_json"
 
 expected_postgres_data_dir="${EXPECTED_POSTGRES_DATA_DIR:-/data/postgres}"
 grep -Fx 'APP_ORIGINS=https://aims-overtime.duckdns.org' \
@@ -63,9 +69,10 @@ grep -F 'condition: service_healthy' "$tmp"
 grep -F 'memory: "402653184"' "$tmp"
 grep -F 'target: /usr/local/bin/overtime-postgres-healthcheck' "$tmp"
 grep -F '/usr/local/bin/overtime-postgres-healthcheck' "$tmp"
-node - "$tmp_json" <<'NODE'
+node - "$tmp_json" "$tmp_tools_json" <<'NODE'
 const fs = require('node:fs');
 const config = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const toolsConfig = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const apiEnvironment = config.services.api.environment;
 const forbidden = [
   'DATABASE_PATH',
@@ -75,6 +82,8 @@ const forbidden = [
   'POSTGRES_MIGRATION_PASSWORD',
   'POSTGRES_RUNTIME_PASSWORD',
   'POSTGRES_BACKUP_PASSWORD',
+  'SLACK_BOT_TOKEN',
+  'SLACK_REPORT_CHANNEL_ID',
 ];
 
 if (!Object.hasOwn(apiEnvironment, 'DATABASE_URL')) {
@@ -84,6 +93,33 @@ for (const name of forbidden) {
   if (Object.hasOwn(apiEnvironment, name)) {
     throw new Error(`API must not receive privileged variable ${name}`);
   }
+}
+
+if (Object.hasOwn(config.services, 'monthly-report')) {
+  throw new Error('monthly-report must not start without --profile tools');
+}
+const monthlyReport = toolsConfig.services['monthly-report'];
+if (!monthlyReport) {
+  throw new Error('monthly-report service must exist under profile tools');
+}
+if (JSON.stringify(monthlyReport.command) !== JSON.stringify(['node', 'dist/reports/monthly-report-cli.js'])) {
+  throw new Error('monthly-report must run the dispatch CLI');
+}
+for (const name of ['SLACK_BOT_TOKEN', 'SLACK_REPORT_CHANNEL_ID', 'DATABASE_URL']) {
+  if (!Object.hasOwn(monthlyReport.environment, name)) {
+    throw new Error(`monthly-report must receive ${name}`);
+  }
+}
+for (const name of forbidden.filter((key) => !key.startsWith('SLACK_'))) {
+  if (Object.hasOwn(monthlyReport.environment, name)) {
+    throw new Error(`monthly-report must not receive privileged variable ${name}`);
+  }
+}
+if (monthlyReport.user !== '10001:10001' || monthlyReport.restart !== 'no') {
+  throw new Error('monthly-report must run as the app user without restart');
+}
+if (monthlyReport.image !== config.services.api.image) {
+  throw new Error('monthly-report must reuse the API image');
 }
 
 const healthcheck = config.services.postgres.healthcheck.test;
