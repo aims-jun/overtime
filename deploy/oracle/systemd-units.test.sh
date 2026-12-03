@@ -29,4 +29,21 @@ grep -Fx 'Persistent=true' "$drill_timer"
 grep -Fx 'RandomizedDelaySec=10m' "$drill_timer"
 grep -Fx 'WantedBy=timers.target' "$drill_timer"
 
-echo 'oracle PostgreSQL backup and restore drill systemd unit contract passed'
+report_service="$root/deploy/oracle/overtime-monthly-report.service"
+report_timer="$root/deploy/oracle/overtime-monthly-report.timer"
+grep -Fx 'Type=oneshot' "$report_service"
+grep -Fx 'User=root' "$report_service"
+grep -Fx 'WorkingDirectory=/opt/overtime' "$report_service"
+grep -Fx "ExecStartPre=/bin/sh -c 'test \"\$(stat -c %%a /opt/overtime/.env.production)\" = 600'" "$report_service"
+grep -Fx 'ExecStart=/usr/bin/docker compose --env-file .env.production -f compose.production.yaml --profile tools run --rm --no-deps monthly-report' "$report_service"
+grep -Fx 'UMask=0077' "$report_service"
+if grep -F 'EnvironmentFile=' "$report_service"; then
+  echo 'monthly report service must not load secrets into the unit environment' >&2
+  exit 1
+fi
+grep -Fx 'OnCalendar=*-*-* 09:00:00 Asia/Seoul' "$report_timer"
+grep -Fx 'Persistent=true' "$report_timer"
+grep -Fx 'RandomizedDelaySec=2m' "$report_timer"
+grep -Fx 'WantedBy=timers.target' "$report_timer"
+
+echo 'oracle PostgreSQL backup, restore drill, and monthly report systemd unit contract passed'
