@@ -1,0 +1,16 @@
+[Unit]
+Description=AIMS overtime monthly report to Slack
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/overtime
+# Refuse to run if the production environment file is not mode 0600.
+ExecStartPre=/bin/sh -c 'test "$(stat -c %%a /opt/overtime/.env.production)" = 600'
+# Runs every day; the CLI decides whether today is a dispatch day (3rd, pulled earlier on weekends/holidays).
+ExecStart=/usr/bin/docker compose --env-file .env.production -f compose.production.yaml --profile tools run --rm --no-deps monthly-report
+UMask=0077
+# Slack calls time out after 30s each; this bounds the whole run so a hung job cannot block tomorrow's.
+TimeoutStartSec=10min

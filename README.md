@@ -7,6 +7,7 @@
 - 회사 Google Workspace 계정 로그인과 HTTP-only 세션
 - 내 야근 기록 생성·수정·삭제, 자정 넘김과 중복 시간 검증
 - 관리자 전체/직원별 월 집계와 Excel(.xlsx) 내보내기
+- 매월 3일(주말·공휴일이면 앞당김) 전월 Excel을 Slack 채널에 자동 전송
 - PostgreSQL role 분리, Caddy 프록시, 백업·임시 DB 복구 훈련
 
 ## 기술 구성

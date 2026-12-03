@@ -64,3 +64,47 @@ describe('parseEnv', () => {
     ).toBe('플랫폼팀');
   });
 });
+
+describe('parseEnv Slack settings', () => {
+  it('leaves Slack settings undefined when absent', () => {
+    const env = parseEnv(validEnv);
+
+    expect(env.SLACK_BOT_TOKEN).toBeUndefined();
+    expect(env.SLACK_REPORT_CHANNEL_ID).toBeUndefined();
+  });
+
+  it('treats empty Slack variables as absent', () => {
+    const env = parseEnv({
+      ...validEnv,
+      SLACK_BOT_TOKEN: '',
+      SLACK_REPORT_CHANNEL_ID: '',
+    });
+
+    expect(env.SLACK_BOT_TOKEN).toBeUndefined();
+    expect(env.SLACK_REPORT_CHANNEL_ID).toBeUndefined();
+  });
+
+  it('accepts a bot token and channel id', () => {
+    const env = parseEnv({
+      ...validEnv,
+      SLACK_BOT_TOKEN: 'xoxb-1-2-abc',
+      SLACK_REPORT_CHANNEL_ID: 'C0123ABCDEF',
+    });
+
+    expect(env.SLACK_BOT_TOKEN).toBe('xoxb-1-2-abc');
+    expect(env.SLACK_REPORT_CHANNEL_ID).toBe('C0123ABCDEF');
+  });
+
+  it.each([
+    ['xoxp-user-token', 'C0123ABCDEF'],
+    ['xoxb-1-2-abc', '#general'],
+  ])('rejects token %s with channel %s', (token, channel) => {
+    expect(() =>
+      parseEnv({
+        ...validEnv,
+        SLACK_BOT_TOKEN: token,
+        SLACK_REPORT_CHANNEL_ID: channel,
+      }),
+    ).toThrow();
+  });
+});

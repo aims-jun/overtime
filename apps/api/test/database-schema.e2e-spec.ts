@@ -80,7 +80,12 @@ describe('database schema', () => {
     );
 
     expect(readColumn(tables, 'table_name')).toEqual(
-      expect.arrayContaining(['users', 'sessions', 'overtime_records']),
+      expect.arrayContaining([
+        'users',
+        'sessions',
+        'overtime_records',
+        'monthly_report_dispatches',
+      ]),
     );
     expect(readColumn(indexes, 'indexname')).toEqual(
       expect.arrayContaining([
@@ -90,6 +95,35 @@ describe('database schema', () => {
         'idx_overtime_user_work_date',
       ]),
     );
+  });
+
+  it('creates monthly_report_dispatches with a status check', async () => {
+    const columns: unknown = await dataSource.query(`
+      SELECT column_name, is_nullable FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'monthly_report_dispatches'
+      ORDER BY ordinal_position
+    `);
+
+    expect(columns).toEqual([
+      { column_name: 'month', is_nullable: 'NO' },
+      { column_name: 'status', is_nullable: 'NO' },
+      { column_name: 'claimed_at', is_nullable: 'NO' },
+      { column_name: 'sent_at', is_nullable: 'YES' },
+      { column_name: 'slack_file_id', is_nullable: 'YES' },
+      { column_name: 'slack_channel_id', is_nullable: 'YES' },
+    ]);
+    await expect(
+      dataSource.query(
+        `INSERT INTO monthly_report_dispatches (month, status, claimed_at)
+         VALUES ('2026-11', 'bogus', now())`,
+      ),
+    ).rejects.toThrow(/check/i);
+    await expect(
+      dataSource.query(
+        `INSERT INTO monthly_report_dispatches (month, status, claimed_at)
+         VALUES ('2026-13', 'pending', now())`,
+      ),
+    ).rejects.toThrow(/check/i);
   });
 
   it('uses native PostgreSQL column types', async () => {
